@@ -79,7 +79,10 @@ def main(argv: list[str] | None = None) -> int:
                    default=Path("data/swe-chat/eval_dataset/tasks"),
                    help="Root directory of eval tasks (default: %(default)s)")
     p.add_argument("--conditions", default="ground_truth,without_user,with_user",
-                   help="Comma-separated conditions to run (default: %(default)s)")
+                   help="Comma-separated conditions to run (default: %(default)s). "
+                        "Available: ground_truth, without_user, with_user, via_sim. "
+                        "via_sim: sim holds the task, composes the opener naturally, "
+                        "reveals context progressively — agent never sees raw task.")
     p.add_argument("--runs", type=int, default=1,
                    help="Independent runs per agent condition (default: %(default)s)")
     p.add_argument("--agent-model", default="anthropic/claude-sonnet-4-6",
@@ -157,21 +160,23 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[ground_truth] patch: {len(patch)} bytes")
 
     # ── agent conditions ──────────────────────────────────────────────────────
-    agent_conditions = [c for c in conditions if c in ("without_user", "with_user")]
+    _SIM_CONDITIONS = {"with_user", "via_sim"}
+    agent_conditions = [c for c in conditions if c in ("without_user", "with_user", "via_sim")]
 
     if agent_conditions:
         from concurrent.futures import ThreadPoolExecutor, as_completed
         from swe_mulacra.simulator.persona import build_persona, load_persona
-        from swe_mulacra.simulator.base import NoOpUserSim, UserSim
+        from swe_mulacra.simulator.base import NoOpUserSim, UserSim, ViaSimUserSim
         from swe_mulacra.evals.code_behavior.runner import run_condition
 
         persona: dict[str, str] = {}
-        if "with_user" in agent_conditions:
+        needs_persona = _SIM_CONDITIONS & set(agent_conditions)
+        if needs_persona:
             try:
                 persona = load_persona(user_id, args.personas_dir)
-                print(f"[with_user] loaded persona for {user_id}")
+                print(f"[sim] loaded persona for {user_id}")
             except FileNotFoundError:
-                print(f"[with_user] building persona for {user_id} ...")
+                print(f"[sim] building persona for {user_id} ...")
                 persona = build_persona(user_id, args.parquet,
                                         output_dir=args.personas_dir)
 
@@ -180,9 +185,12 @@ def main(argv: list[str] | None = None) -> int:
             run_label = f"{condition} run {run_i}/{args.runs}"
             print(f"\n[{run_label}] starting ...")
 
-            sim = NoOpUserSim() if condition == "without_user" else UserSim(
-                persona, model=args.user_model
-            )
+            if condition == "without_user":
+                sim = NoOpUserSim()
+            elif condition == "via_sim":
+                sim = ViaSimUserSim(persona, model=args.user_model)
+            else:
+                sim = UserSim(persona, model=args.user_model)
 
             patch = run_condition(
                 task_id=task_id,

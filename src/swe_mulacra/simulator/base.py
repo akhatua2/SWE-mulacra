@@ -117,8 +117,69 @@ class UserSim:
             return {"decision": "continue", "message": ""}
 
 
+class ViaSimUserSim(UserSim):
+    """The sim owns the task — introduces it naturally, reveals context progressively.
+
+    Unlike UserSim (which preserves all task details in the opener), this class
+    acts as the actual user: it decides what to say first, how vague to be, and
+    when to share more context as the session unfolds.
+
+    The agent never sees user_message.txt directly.
+    """
+
+    def opening(self, task: str) -> str:
+        """Generate the first message a real user with this persona would send."""
+        prompt = (
+            "You have a task you want your AI coding assistant to help with.\n\n"
+            "Write your FIRST message to the assistant exactly as you naturally would — "
+            "in your own voice, at your typical level of vagueness.\n\n"
+            "Guidelines:\n"
+            "- Don't dump everything at once. Real developers often start with a short "
+            "description of the symptom or goal, not a full spec.\n"
+            "- Match your persona's communication style (terse/verbose, formal/casual).\n"
+            "- You may withhold details you'd normally reveal only when the agent asks "
+            "or goes in the wrong direction.\n"
+            "- Do NOT say 'I have a task for you' or any meta-preamble.\n\n"
+            "Wrap your message in <message> tags:\n"
+            "<message>\nyour first message here\n</message>\n\n"
+            f"Full task context (yours to reveal as you see fit):\n---\n{task}\n---"
+        )
+        try:
+            resp = self._client.messages.create(
+                model=self.model, max_tokens=600,
+                system=self._system,
+                messages=[{"role": "user", "content": prompt}],
+            )
+            text = resp.content[0].text
+            self.cost += (resp.usage.input_tokens + resp.usage.output_tokens) * 1e-6
+            import re
+            m = re.search(r"<message>(.*?)</message>", text, re.DOTALL)
+            if m:
+                return m.group(1).strip()
+        except Exception as exc:
+            logger.warning("ViaSimUserSim opening failed: %s", exc)
+        return task
+
+    def decide(self, *, step: int, assistant_text: str, observation: str, original_task: str) -> dict:
+        """Decide whether to steer, correct, or reveal more context from the original task."""
+        _silent = {"decision": "continue", "message": ""}
+        if step % self.intervene_every != 0 or self.n_interjections >= self.max_interjections:
+            return _silent
+        result = self._call(
+            f"Step {step}.\n\nASSISTANT:\n---\n{assistant_text[:2000]}\n---\n\n"
+            f"OBSERVATION:\n---\n{observation[:2000]}\n---\n\n"
+            f"Full task context (you can reveal any part of this the agent needs):\n"
+            f"---\n{original_task[:2000]}\n---\n\n"
+            "Decide: stay silent, correct a mistake, or share more context from the task "
+            "that the agent needs right now. JSON only."
+        )
+        if result.get("decision") == "interject":
+            self.n_interjections += 1
+        return result
+
+
 class NoOpUserSim:
-    """Condition B: agent gets the raw task, no interjections ever."""
+    """Condition A: agent gets the raw task verbatim, no interjections ever."""
     n_interjections = 0
     cost = 0.0
 
