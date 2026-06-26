@@ -95,6 +95,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="Assume Docker image already exists; skip docker build")
     p.add_argument("--skip-score", action="store_true",
                    help="Skip scoring against ground truth")
+    p.add_argument("--parallel", action="store_true",
+                   help="Run all (condition × run) jobs concurrently using threads")
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args(argv)
 
@@ -155,6 +157,7 @@ def main(argv: list[str] | None = None) -> int:
     agent_conditions = [c for c in conditions if c in ("without_user", "with_user")]
 
     if agent_conditions:
+        from concurrent.futures import ThreadPoolExecutor, as_completed
         from swe_mulacra.simulator.persona import build_persona, load_persona
         from swe_mulacra.simulator.base import NoOpUserSim, UserSim
         from swe_mulacra.evals.code_behavior.runner import run_condition
@@ -169,58 +172,77 @@ def main(argv: list[str] | None = None) -> int:
                 persona = build_persona(user_id, args.parquet,
                                         output_dir=args.personas_dir)
 
+        def _run_one(condition: str, run_i: int) -> dict:
+            run_dir = task_output / f"run_{run_i}"
+            run_label = f"{condition} run {run_i}/{args.runs}"
+            print(f"\n[{run_label}] starting ...")
+
+            sim = NoOpUserSim() if condition == "without_user" else UserSim(
+                persona, model=args.user_model
+            )
+
+            patch = run_condition(
+                task_id=task_id,
+                task_dir=task_dir,
+                condition=condition,
+                output_dir=run_dir,
+                agent_model=args.agent_model,
+                user_sim=sim,
+                skip_docker_build=args.skip_docker_build,
+            )
+
+            entry: dict = {"run": run_i, "patch_bytes": len(patch or ""),
+                           "interjections": sim.n_interjections}
+            if not patch:
+                print(f"[{run_label}] FAILED — no patch")
+                return {"condition": condition, **entry}
+
+            print(f"[{run_label}] patch: {len(patch)} bytes, "
+                  f"interjections: {sim.n_interjections}")
+
+            if not args.skip_score:
+                cand_diff = run_dir / condition / "submission.diff"
+                if gt_diff_path and cand_diff.exists():
+                    scores = _run_task_eval(task_dir, cand_diff, gt_diff_path)
+                    if scores:
+                        entry.update(scores)
+                        parts = "  ".join(
+                            f"{k}={v}" for k, v in scores.items()
+                            if not isinstance(v, list)
+                        )
+                        print(f"[{run_label}] {parts}")
+                else:
+                    logger.warning("[%s] missing diff for scoring", run_label)
+
+            return {"condition": condition, **entry}
+
+        # Build the list of (condition, run_i) jobs
+        jobs = [
+            (condition, run_i)
+            for condition in agent_conditions
+            for run_i in range(1, args.runs + 1)
+        ]
         for condition in agent_conditions:
             results[condition] = []
-            n_runs = args.runs
 
-            for run_i in range(1, n_runs + 1):
-                if n_runs == 1:
-                    run_dir = task_output
-                else:
-                    run_dir = task_output / f"run_{run_i}"
+        if args.parallel:
+            print(f"Running {len(jobs)} jobs in parallel ...")
+            with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+                futures = {pool.submit(_run_one, cond, ri): (cond, ri)
+                           for cond, ri in jobs}
+                for fut in as_completed(futures):
+                    result = fut.result()
+                    cond = result.pop("condition")
+                    results[cond].append(result)
+        else:
+            for condition, run_i in jobs:
+                result = _run_one(condition, run_i)
+                cond = result.pop("condition")
+                results[cond].append(result)
 
-                run_label = f"{condition} run {run_i}/{n_runs}"
-                print(f"\n[{run_label}] starting ...")
-
-                sim = NoOpUserSim() if condition == "without_user" else UserSim(
-                    persona, model=args.user_model
-                )
-
-                patch = run_condition(
-                    task_id=task_id,
-                    task_dir=task_dir,
-                    condition=condition,
-                    output_dir=run_dir,
-                    agent_model=args.agent_model,
-                    user_sim=sim,
-                    skip_docker_build=args.skip_docker_build,
-                )
-
-                entry: dict = {"run": run_i, "patch_bytes": len(patch or ""),
-                               "interjections": sim.n_interjections}
-                if not patch:
-                    print(f"[{run_label}] FAILED — no patch")
-                    results[condition].append(entry)
-                    continue
-
-                print(f"[{run_label}] patch: {len(patch)} bytes, "
-                      f"interjections: {sim.n_interjections}")
-
-                if not args.skip_score:
-                    cand_diff = run_dir / condition / "submission.diff"
-                    if gt_diff_path and cand_diff.exists():
-                        scores = _run_task_eval(task_dir, cand_diff, gt_diff_path)
-                        if scores:
-                            entry.update(scores)
-                            parts = "  ".join(
-                                f"{k}={v}" for k, v in scores.items()
-                                if not isinstance(v, list)
-                            )
-                            print(f"[{run_label}] {parts}")
-                    else:
-                        logger.warning("[%s] missing diff for scoring", run_label)
-
-                results[condition].append(entry)
+        # Sort each condition's runs by run index
+        for condition in agent_conditions:
+            results[condition].sort(key=lambda r: r["run"])
 
     # ── Summary ───────────────────────────────────────────────────────────────
     if results:
