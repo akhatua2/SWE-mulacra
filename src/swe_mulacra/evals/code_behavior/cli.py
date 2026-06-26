@@ -3,22 +3,32 @@
 Commands
 --------
   swem-run-eval     Run conditions (ground_truth / without_user / with_user),
-                    optionally K times, render screenshots, score vs ground truth.
+                    optionally K times.  Scoring is delegated to a per-task
+                    eval.py script — the harness is eval-type-agnostic.
   swem-build-persona  Pre-build a user persona from SWE-chat data.
-  swem-analyze      Generate side-by-side comparisons + diff heatmaps from an
-                    experiment output directory.
+  swem-analyze      Generate side-by-side comparisons + diff heatmaps
+                    (screenshot tasks only).
+
+Per-task eval scripts
+---------------------
+Every task directory MUST contain an eval.py (task setup is incomplete otherwise):
+
+    eval.py --candidate submission.diff --ground-truth final_patch.diff
+    → prints one line of JSON with score fields
+
+The harness errors out if eval.py is missing.  Each task is also expected to
+supply a Dockerfile and any seed fixtures needed to build the Docker image.
 
 Typical workflow
 ----------------
   # 1. Pre-build persona (one-time per user)
-  swem-build-persona --user-id cteyton
+  swem-build-persona --user-id Soph
 
-  # 2. Run the full 3-condition experiment, 3 runs of each agent condition
-  swem-run-eval --task-id U1_04f9c6b0-e650-4aec-91c6-74cd2376fecc \\
-                --output data/runs/exp2 --runs 3 --skip-docker-build
+  # 2. Run 3-condition experiment, 3 runs each
+  swem-run-eval --task-id U1_170cebcc-4cb9-42aa-a322-6e590fc9db0d \\
+                --output data/runs/exp2 --runs 3
 
-  # 3. Produce comparison images + summary
-  swem-analyze --exp-dir data/runs/exp2 --output results/exp1
+  # Output is always at <output>/<task_id>/ so multiple tasks share one root.
 """
 from __future__ import annotations
 
@@ -26,9 +36,29 @@ import argparse
 import json
 import logging
 import statistics
+import subprocess
+import sys
 from pathlib import Path
 
 logger = logging.getLogger("swe_mulacra.eval.cli")
+
+
+def _run_task_eval(task_dir: Path, candidate_diff: Path, gt_diff: Path) -> dict | None:
+    """Call task_dir/eval.py and return the parsed JSON scores, or None on failure."""
+    eval_script = task_dir / "eval.py"
+    if not eval_script.exists():
+        return None
+    try:
+        result = subprocess.run(
+            [sys.executable, str(eval_script),
+             "--candidate", str(candidate_diff),
+             "--ground-truth", str(gt_diff)],
+            capture_output=True, text=True, check=True,
+        )
+        return json.loads(result.stdout.strip())
+    except (subprocess.CalledProcessError, json.JSONDecodeError) as exc:
+        logger.warning("eval.py failed: %s", exc)
+        return None
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -42,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument("--task-id", required=True,
-                   help="Task ID, e.g. U1_04f9c6b0-e650-4aec-91c6-74cd2376fecc")
+                   help="Task ID, e.g. U1_170cebcc-4cb9-42aa-a322-6e590fc9db0d")
     p.add_argument("--output", type=Path, default=Path("data/runs/exp1"),
                    help="Root output directory (default: %(default)s)")
     p.add_argument("--tasks-dir", type=Path,
@@ -51,9 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--conditions", default="ground_truth,without_user,with_user",
                    help="Comma-separated conditions to run (default: %(default)s)")
     p.add_argument("--runs", type=int, default=1,
-                   help="Number of independent runs per agent condition "
-                        "(without_user / with_user). ground_truth always runs once. "
-                        "(default: %(default)s)")
+                   help="Independent runs per agent condition (default: %(default)s)")
     p.add_argument("--agent-model", default="anthropic/claude-sonnet-4-6",
                    help="LiteLLM model for the coding agent (default: %(default)s)")
     p.add_argument("--user-model", default="claude-haiku-4-5-20251001",
@@ -65,10 +93,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="SWE-chat conversations parquet for persona building")
     p.add_argument("--skip-docker-build", action="store_true",
                    help="Assume Docker image already exists; skip docker build")
-    p.add_argument("--skip-render", action="store_true",
-                   help="Run agent conditions only; skip screenshot rendering")
     p.add_argument("--skip-score", action="store_true",
-                   help="Skip SSIM scoring against ground truth")
+                   help="Skip scoring against ground truth")
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args(argv)
 
@@ -88,10 +114,6 @@ def main(argv: list[str] | None = None) -> int:
         logger.error("Task directory not found: %s", task_dir)
         return 1
 
-    ws = json.loads((task_dir / "workspace.json").read_text())
-    repo_url: str = ws["repo_url"]
-    base_sha: str = ws.get("base_sha_hint") or ws["first_commit_sha"]
-
     tasks_jsonl = args.tasks_dir.parent / "tasks.jsonl"
     user_id = "unknown"
     if tasks_jsonl.exists():
@@ -101,37 +123,33 @@ def main(argv: list[str] | None = None) -> int:
                 user_id = entry.get("user_id", "unknown")
                 break
 
-    from swe_mulacra.evals.code_behavior.render import render_condition
-    from swe_mulacra.evals.code_behavior.score import compare_to_ground_truth
+    # Output is always rooted at <output>/<task_id>
+    task_output = args.output / task_id
+    task_output.mkdir(parents=True, exist_ok=True)
+    print(f"Output root: {task_output}")
 
-    # results[condition] = list of {run, patch_bytes, ssim, pixel_diff_pct}
+    eval_script = task_dir / "eval.py"
+    if not eval_script.exists():
+        logger.error(
+            "Task %s has no eval.py — task setup is incomplete. "
+            "Add eval.py to %s before running.", task_id, task_dir
+        )
+        return 1
+    print(f"[eval] using {eval_script}")
+
     results: dict[str, list[dict]] = {}
-    gt_png: Path | None = None
+    gt_diff_path: Path | None = None
 
     # ── ground_truth ─────────────────────────────────────────────────────────
     if "ground_truth" in conditions:
         patch_path = task_dir / "final_patch.diff"
         patch = patch_path.read_text() if patch_path.exists() else ""
-        run_dir = args.output / "ground_truth"
+        run_dir = task_output / "ground_truth"
         run_dir.mkdir(parents=True, exist_ok=True)
-        (run_dir / "submission.diff").write_text(patch)
+        gt_diff_saved = run_dir / "submission.diff"
+        gt_diff_saved.write_text(patch)
+        gt_diff_path = gt_diff_saved
         print(f"[ground_truth] patch: {len(patch)} bytes")
-
-        if not args.skip_render:
-            try:
-                png = render_condition(
-                    condition="ground_truth",
-                    task_id=task_id,
-                    patch=patch,
-                    output_dir=args.output,
-                    task_dir=task_dir,
-                    repo_url=repo_url,
-                    base_sha=base_sha,
-                )
-                gt_png = png
-                print(f"[ground_truth] render → {png}")
-            except Exception:
-                logger.exception("[ground_truth] render failed")
 
     # ── agent conditions ──────────────────────────────────────────────────────
     agent_conditions = [c for c in conditions if c in ("without_user", "with_user")]
@@ -156,12 +174,10 @@ def main(argv: list[str] | None = None) -> int:
             n_runs = args.runs
 
             for run_i in range(1, n_runs + 1):
-                # Directory layout: output/condition/ for single run,
-                #                   output/condition/run_N/ for multi-run
                 if n_runs == 1:
-                    run_dir = args.output
+                    run_dir = task_output
                 else:
-                    run_dir = args.output / f"run_{run_i}"
+                    run_dir = task_output / f"run_{run_i}"
 
                 run_label = f"{condition} run {run_i}/{n_runs}"
                 print(f"\n[{run_label}] starting ...")
@@ -180,7 +196,8 @@ def main(argv: list[str] | None = None) -> int:
                     skip_docker_build=args.skip_docker_build,
                 )
 
-                entry: dict = {"run": run_i, "patch_bytes": len(patch or "")}
+                entry: dict = {"run": run_i, "patch_bytes": len(patch or ""),
+                               "interjections": sim.n_interjections}
                 if not patch:
                     print(f"[{run_label}] FAILED — no patch")
                     results[condition].append(entry)
@@ -189,35 +206,19 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"[{run_label}] patch: {len(patch)} bytes, "
                       f"interjections: {sim.n_interjections}")
 
-                # Render
-                png: Path | None = None
-                if not args.skip_render:
-                    try:
-                        png = render_condition(
-                            condition=condition,
-                            task_id=task_id,
-                            patch=patch,
-                            output_dir=run_dir,
-                            task_dir=task_dir,
-                            repo_url=repo_url,
-                            base_sha=base_sha,
-                        )
-                        print(f"[{run_label}] render → {png}")
-                    except Exception:
-                        logger.exception("[%s] render failed", run_label)
-
-                # Score vs ground truth
-                if not args.skip_score and png and png.exists():
-                    # Find ground truth render
-                    gt = gt_png or (args.output / "ground_truth"
-                                    / "render_ground_truth.png")
-                    if gt.exists():
-                        scores = compare_to_ground_truth(gt, png)
-                        entry.update(scores)
-                        print(f"[{run_label}] SSIM={scores['ssim']:.4f}  "
-                              f"pixel_diff={scores['pixel_diff_pct']:.4f}")
+                if not args.skip_score:
+                    cand_diff = run_dir / condition / "submission.diff"
+                    if gt_diff_path and cand_diff.exists():
+                        scores = _run_task_eval(task_dir, cand_diff, gt_diff_path)
+                        if scores:
+                            entry.update(scores)
+                            parts = "  ".join(
+                                f"{k}={v}" for k, v in scores.items()
+                                if not isinstance(v, list)
+                            )
+                            print(f"[{run_label}] {parts}")
                     else:
-                        logger.warning("No ground truth render found at %s", gt)
+                        logger.warning("[%s] missing diff for scoring", run_label)
 
                 results[condition].append(entry)
 
@@ -227,22 +228,33 @@ def main(argv: list[str] | None = None) -> int:
         print("SUMMARY")
         print("=" * 60)
         for condition, runs in results.items():
-            valid = [r for r in runs if "ssim" in r]
-            if not valid:
-                print(f"\n{condition}: no scored runs")
-                continue
-            ssims = [r["ssim"] for r in valid]
-            pixels = [r["pixel_diff_pct"] for r in valid]
-            mean_ssim = statistics.mean(ssims)
-            std_ssim = statistics.stdev(ssims) if len(ssims) > 1 else 0.0
-            print(f"\n{condition} (n={len(valid)}):")
-            print(f"  SSIM:       {mean_ssim:.4f} ± {std_ssim:.4f}")
-            print(f"  pixel_diff: {statistics.mean(pixels):.4f}")
+            print(f"\n{condition} (n={len(runs)}):")
+            for r in runs:
+                parts = "  ".join(
+                    f"{k}={v:.4f}" if isinstance(v, float) else f"{k}={v}"
+                    for k, v in r.items()
+                    if k not in ("gt_fields", "cand_fields")
+                )
+                print(f"  run {r['run']}: {parts}")
 
-        (args.output / "results.json").write_text(
+            # Aggregate numeric metrics across runs
+            numeric_keys = [
+                k for k in (runs[0] if runs else {})
+                if isinstance((runs[0] if runs else {}).get(k), (int, float))
+                and k != "run"
+            ]
+            for key in numeric_keys:
+                vals = [r[key] for r in runs if key in r]
+                if len(vals) > 1:
+                    print(f"  {key}: mean={statistics.mean(vals):.4f} "
+                          f"± {statistics.stdev(vals):.4f}")
+                elif vals:
+                    print(f"  {key}: {vals[0]:.4f}")
+
+        (task_output / "results.json").write_text(
             json.dumps({"task_id": task_id, "results": results}, indent=2)
         )
-        print(f"\nResults saved → {args.output}/results.json")
+        print(f"\nResults saved → {task_output}/results.json")
 
     return 0
 
@@ -275,18 +287,11 @@ def build_persona_cli(argv: list[str] | None = None) -> int:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# swem-analyze
+# swem-analyze  (screenshot tasks only)
 # ─────────────────────────────────────────────────────────────────────────────
 
 def analyze_cli(argv: list[str] | None = None) -> int:
-    """swem-analyze — generate comparison images + SSIM table from an experiment dir.
-
-    Reads render_<condition>.png files from an experiment output directory,
-    computes SSIM vs ground truth, and saves:
-      <output>/comparison_side_by_side.png
-      <output>/<condition>_diff.png   (pixel-diff heatmap)
-      <output>/scores.json
-    """
+    """swem-analyze — generate comparison images + SSIM table for screenshot tasks."""
     p = argparse.ArgumentParser(
         prog="swem-analyze",
         description=analyze_cli.__doc__,
@@ -338,7 +343,6 @@ def analyze_cli(argv: list[str] | None = None) -> int:
             scores = compare_to_ground_truth(gt_png, png)
             all_scores[condition].append({"run": run_i, "png": str(png), **scores})
 
-        # Copy best render (highest SSIM) to output/
         if all_scores[condition]:
             best = max(all_scores[condition], key=lambda r: r["ssim"])
             best_src = Path(best["png"])
@@ -346,11 +350,10 @@ def analyze_cli(argv: list[str] | None = None) -> int:
             shutil.copy(best_src, dest)
             print(f"{condition} best: SSIM={best['ssim']:.4f} → {dest.name}")
 
-    # ── Side-by-side ─────────────────────────────────────────────────────────
     panel_files = [
-        ("ground_truth.png", "A: Ground Truth (cteyton)"),
-        ("without_user_best.png", "B: Without User"),
-        ("with_user_best.png", "C: With User Simulator"),
+        ("ground_truth.png", "Ground Truth"),
+        ("without_user_best.png", "Without User Sim"),
+        ("with_user_best.png", "With User Sim"),
     ]
     panels, panel_labels = [], []
     for fname, label in panel_files:
@@ -379,7 +382,6 @@ def analyze_cli(argv: list[str] | None = None) -> int:
         composite.save(out)
         print(f"Saved side-by-side comparison → {out.name}")
 
-    # ── Pixel-diff heatmaps ───────────────────────────────────────────────────
     gt_gray = _load_gray(gt_png)
     h, w = gt_gray.shape
     for condition in conditions:
@@ -392,7 +394,6 @@ def analyze_cli(argv: list[str] | None = None) -> int:
         Image.fromarray(diff_vis).save(args.output / f"{condition}_diff.png")
         print(f"Saved diff heatmap → {condition}_diff.png")
 
-    # ── Aggregate scores ──────────────────────────────────────────────────────
     summary: dict[str, dict] = {}
     print("\n=== SCORES ===")
     for condition, runs in all_scores.items():
