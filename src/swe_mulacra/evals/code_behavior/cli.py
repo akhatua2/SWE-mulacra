@@ -140,7 +140,11 @@ def main(argv: list[str] | None = None) -> int:
     print(f"[eval] using {eval_script}")
 
     results: dict[str, list[dict]] = {}
-    gt_diff_path: Path | None = None
+    # Always use the task's final_patch.diff as ground truth reference
+    gt_diff_path: Path = task_dir / "final_patch.diff"
+    if not gt_diff_path.exists():
+        logger.warning("No final_patch.diff found in task dir — scoring will be skipped")
+        gt_diff_path = None
 
     # ── ground_truth ─────────────────────────────────────────────────────────
     if "ground_truth" in conditions:
@@ -150,7 +154,6 @@ def main(argv: list[str] | None = None) -> int:
         run_dir.mkdir(parents=True, exist_ok=True)
         gt_diff_saved = run_dir / "submission.diff"
         gt_diff_saved.write_text(patch)
-        gt_diff_path = gt_diff_saved
         print(f"[ground_truth] patch: {len(patch)} bytes")
 
     # ── agent conditions ──────────────────────────────────────────────────────
