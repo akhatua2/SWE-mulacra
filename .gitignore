@@ -4,6 +4,8 @@ __pycache__/
 *.pyc
 *.pyo
 data/swe-chat/
+data/*.txt
+data/*.png
 
 # LaTeX build artifacts
 paper/*.aux
