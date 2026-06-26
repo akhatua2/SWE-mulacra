@@ -1,0 +1,42 @@
+{
+  "individual": {
+    "B1": {
+      "ssim": 0.8615,
+      "pixel_diff_pct": 0.0658
+    },
+    "B2": {
+      "ssim": 0.8856,
+      "pixel_diff_pct": 0.0585
+    },
+    "B3": {
+      "ssim": 0.8574,
+      "pixel_diff_pct": 0.0633
+    },
+    "C1": {
+      "ssim": 0.8738,
+      "pixel_diff_pct": 0.0581
+    },
+    "C2": {
+      "ssim": 0.8546,
+      "pixel_diff_pct": 0.0638
+    },
+    "C3": {
+      "ssim": 0.8678,
+      "pixel_diff_pct": 0.0607
+    }
+  },
+  "aggregate": {
+    "B_without_user": {
+      "n": 3,
+      "ssim_mean": 0.8682,
+      "ssim_std": 0.0152,
+      "pixel_diff_mean": 0.0625
+    },
+    "C_with_user": {
+      "n": 3,
+      "ssim_mean": 0.8654,
+      "ssim_std": 0.0098,
+      "pixel_diff_mean": 0.0609
+    }
+  }
+}

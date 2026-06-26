@@ -2,50 +2,71 @@
 
 Calibrated user simulators for realistic evaluation of coding agents on SWE-chat trajectories.
 
-## What this builds
+## Research goal
 
-Takes raw SWE-chat data (real Claude Code sessions from users) and produces a structured eval dataset. Each task = one real coding session, packaged as:
-- `user_message.txt` — the original coding request (reformulated as a clear task)
-- `hint.txt` — task hint / spec
-- `final_patch.diff` — the ground-truth code changes
-- `workspace.json` — repo + commit SHA needed to reproduce the start state
-- `trajectory.jsonl` — the full agent conversation
-- `Dockerfile` — environment to run evaluation in
+Build a **user simulator** that can replicate how a real developer steers a coding agent.
+Two independent lines of work:
+
+1. **Simulator** (`src/swe_mulacra/simulator/`) — generate a text persona for a user from their
+   SWE-chat history, then use it to simulate their next message during an agent session.
+   This module is self-contained; swap in better persona-generation methods over time.
+
+2. **Evals** (`src/swe_mulacra/evals/`) — measure whether the simulator produces behavior
+   close to what the real user would have done. Each eval approach lives in its own subpackage.
+   `evals/code_behavior/` is the first: run mini-swe-agent with and without the simulator,
+   render the final artifact (screenshot for frontend tasks), compare to ground truth.
 
 ## Layout
 
 ```
-src/swe_mulacra/       # real package code (the only place permanent code lives)
-  models.py            # TaskMetadata, TaskArtifacts, Workspace dataclasses
-  dataset/             # dataset builder + CLI
-    builder.py         # main build logic
-    cli.py             # swem-build-dataset entrypoint
-  docker/              # Dockerfile generation
-    render.py
+src/swe_mulacra/
+  models.py              # TaskMetadata, TaskArtifacts, Workspace dataclasses
+  dataset/               # builds eval tasks from raw SWE-chat data
+    builder.py           # main build logic
+    cli.py               # swem-build-dataset
+    docker.py            # Dockerfile generation for tasks
+  simulator/             # user simulator — independently extensible
+    base.py              # UserSim (persona-backed) + NoOpUserSim (baseline)
+    persona.py           # approach 1: distill text persona from SWE-chat history
+  evals/                 # eval harnesses — independently extensible
+    code_behavior/       # compare agent output with/without user sim
+      runner.py          # run B/C conditions via mini-swe-agent
+      render.py          # apply patch → run app → Playwright screenshot
+      cli.py             # swem-run-eval  /  swem-build-persona
 
-data/swe-chat/         # gitignored — raw SWE-chat download + built eval dataset
-  eval_dataset/tasks/  # built output, one dir per task
+data/                    # all gitignored — large raw/generated data
+  swe-chat/              # raw SWE-chat download + built eval dataset
+    eval_dataset/tasks/  # one dir per task (user_message.txt, final_patch.diff, …)
+    conversations/       # train.parquet — source for persona distillation
+  personas/              # distilled user personas (USER.md, PERSONA.md, …)
+  renders/               # ground-truth screenshots captured separately
+  runs/                  # experiment outputs (patches, trajectories, renders)
 
-paper/                 # LaTeX source (build artifacts gitignored)
-
-scripts/               # SCRATCH SPACE — never commit; clean before every push
+paper/                   # LaTeX source (build artifacts gitignored)
+scripts/                 # SCRATCH SPACE — delete contents before every push
 ```
 
 ## Rules
 
-- `scripts/` is a scratch space for exploration. **Always delete contents before pushing.** Real code goes in `src/`.
-- `data/swe-chat/` is gitignored — it's large raw data, not committed.
-- Use `uv` for all Python env management.
+- `scripts/` is a scratch space. **Delete contents before pushing.** Real code goes in `src/`.
+- `data/` is entirely gitignored. Never commit anything under it.
+- Use `uv` for all Python env management. No pip.
+- No imports between `simulator/` and `evals/` sub-packages — they depend only on shared `models.py`.
+- External deps for simulator + evals: `anthropic` and `minisweagent` only.
 
 ## Setup
 
 ```bash
 uv sync
 uv run swem-build-dataset --help
+uv run swem-run-eval --help
+uv run swem-build-persona --help
 ```
 
 ## Data pipeline
 
 1. Download SWE-chat → `data/swe-chat/`
-2. Run chunking (via `swem-build-dataset`) → `data/swe-chat/eval_dataset/`
-3. Push eval dataset to HuggingFace for safe storage
+2. `swem-build-dataset` → `data/swe-chat/eval_dataset/`
+3. `swem-build-persona --user-id <id>` → `data/personas/<id>/`
+4. `swem-run-eval --task-id <id> --output data/runs/exp1`
+5. Push eval dataset / results to HuggingFace for safe storage
