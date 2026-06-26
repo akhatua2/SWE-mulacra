@@ -1,0 +1,28 @@
+[project]
+name = "swe-mulacra"
+version = "0.1.0"
+description = "Calibrated user simulators for realistic evaluation of coding agents on SWE-chat trajectories."
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [
+    { name = "Arpandeep Khatua", email = "akhatua@stanford.edu" },
+]
+dependencies = [
+    "datasets>=4.8.5",
+    "jinja2>=3.1.4",
+    "matplotlib>=3.10.9",
+    "openai>=2.37.0",
+    "pandas>=2.0",
+    "python-dotenv>=1.2.2",
+    "pyyaml>=6.0",
+]
+
+[project.scripts]
+swem-build-dataset = "swe_mulacra.dataset.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/swe_mulacra"]

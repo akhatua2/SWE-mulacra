@@ -1,0 +1,76 @@
+# Sample of sessions with 3-6 substantial prompts (multi-task candidates)
+
+================================================================================
+SESSION b175473c-46a9-46fe-aa2c-e1a57e99b1ea  user=marcus-sa
+  total clean prompts: 12  substantial: 3  pivots: 0
+  [t 371 |   72w] much better, but the id is still displayed instead of the entity's title/name  Intent Create read replica connection pool configuration METADATA Status authorized Created 3/28/2026 INTENT Create read replica connection pool configuration Status autho
+  [t 678 |   77w] /nw-bugfix  {"error":"record id table must be one of: workspace, project, person, feature, task, decision, question, suggestion, policy, intent, objective, behavior"}  Learning When creating billing-related tasks, include compliance review as a subta
+  [t1057 |   33w] when i open an identity in the graph it still displays: {"error":"record id table must be one of: workspace, project, person, feature, task, decision, question, suggestion, objective, behavior, observation, policy, learning, git_commit, intent"}
+
+================================================================================
+SESSION 793c2b17-5524-4749-931a-b4219a3ef127  user=toothbrush
+  total clean prompts: 8  substantial: 3  pivots: 0
+  [t   7 |   76w] When i run `entire explain` and it's still collecting results but i kill it with ^C, i get a bit of nonsense output:  ^C2026/02/26 12:44:34 WARN failed to get branch checkpoints error="error iterating commits: context canceled" Branch: main Checkpoin
+  [t 158 |   23w] I already have a PR open for this branch.  Check the description and suggest improvements.  Perhaps a bullet-list of what each commit fixes?
+  [t 184 |   68w] Bugbot made a claim i'm suspicious about:   getAllChangedFilesBetweenTrees now checks ctx.Err() inside ForEach callbacks, but the ForEach return values are still discarded with _ =. Before this change, callbacks always returned nil, so discarding was
+
+================================================================================
+SESSION 606f4961-fa58-49f9-b523-a5f0795a4e17  user=4gray
+  total clean prompts: 4  substantial: 4  pivots: 0
+  [t   2 | 12560w] can you check why i get that error: electron.service.ts:270 Portal status check failed - portal may be unavailable: Error invoking remote method 'XTREAM_REQUEST': [object Object] root_effect_scheduler.mjs:3637 ERROR TypeError: Cannot read properties 
+  [t  12 |  168w] @apps/web/src/app/home/video-player/ @libs/ui/components/src/lib/art-player/ i got feedback for the app "Hello, I am using the latest IPTVnator version (v0.19.0 Windows x64) and I noticed that there is no option to switch audio tracks during playback
+  [t 229 |   28w] can not see the button in videojs player, where should it be, can you maybe add logs to see if audio tracks are available for live tv channel
+  [t 257 |  692w] here are the logs: [AudioTrack] addtrack event fired, total tracks: 1 vjs-player.component.ts:146 [AudioTrack] Audio tracks count: 1 vjs-player.component.ts:149 [AudioTrack] Track 0: label="default", language="", enabled=true, kind="main" video.es.js
+
+================================================================================
+SESSION 4d4ff12e-ad32-4d6b-ae11-5050541579cc  user=marcus-sa
+  total clean prompts: 5  substantial: 3  pivots: 0
+  [t  16 | 1503w] # NW-DELIVER: Complete DELIVER Wave Orchestrator  **Wave**: DELIVER (wave 6 of 6)|**Agent**: Main Instance (orchestrator)|**Command**: `/nw:deliver "{feature-description}"`  ## Overview  Orchestrates complete DELIVER wave: feature description → produ
+  [t 295 | 1102w] This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.  Summary: 1. Primary Request and Intent:    The user invoked `/nw:deliver unified-identity` to run
+  [t 430 |   43w] this makes no sense:  why is better auth user pointing to identity table? this is for people (person table), not agents. read the fking requirements.  user: {       modelName: "identity",       fields: {         name: "name",         email: "contact_
+
+================================================================================
+SESSION 497f42c2-3ad7-4077-9a85-40bbbb2bf704  user=pc035860
+  total clean prompts: 25  substantial: 3  pivots: 0
+  [t 742 |   45w] - 使用 適合的subagent 或 agent general-purpose (run in foreground) 來做程式碼的分析\ - 使用 agent Explore (haiku, run in foreground) 來做廣泛的程式碼探索與資料蒐集\ - IMPORTANT: run subagents in parallel\ - First, use the TaskList tool to plan tasks in the user's best interest. Or
+  [t1186 | 1094w] This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.  Summary: 1. Primary Request and Intent:    The user wants to fix QuickGridView's scroll position 
+  [t1795 | 1254w] This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.  Summary: 1. Primary Request and Intent:    The user wants to fix QuickGridView's scroll position 
+
+================================================================================
+SESSION c3ba90f3-2c1e-4799-8754-045c8c191639  user=hutusi
+  total clean prompts: 17  substantial: 4  pivots: 0
+  [t   6 |   49w] On some mobile devices, like the Samsung Galaxy S8+, the homepage isn't displaying correctly. If the site name is long, it wraps to a new line; the 'category - readtime - date' div in the post cards and section titles like 'Latest Writing' also break
+  [t  65 |   46w] It doesn't look good; some items in the nav bar are hidden or partially obscured, the section titles are inconsistent in size, and several problems occur on the iPhone SE. I think you should approach this problem systematically rather than just fixin
+  [t 147 |   81w] It is better now, but there are still things to improve. The flow, articles, series, and books link area in the hero section is wrapping onto new lines. The metainfo for the secondary featured article post card isn't displaying well, and the 'latest 
+  [t 292 |   32w] On the mobile homepage, in the 'Latest Writings' section, the title and 'All Articles' link appear on two lines. This is not the same style as the others. What do you think?
+
+================================================================================
+SESSION 2026-01-08-efea9d52-9e4f-4189-8bae-4e8049647900  user=nan
+  total clean prompts: 5  substantial: 4  pivots: 0
+  [t   1 |   33w] <local-command-caveat>Caveat: The messages below were generated by the user while running local commands. DO NOT respond to these messages or otherwise consider them in your response unless the user explicitly asks you to.</local-command-caveat>
+  [t   3 | 9270w] <local-command-stdout>Version 0.2.21: • Fuzzy matching for /commands  Version 0.2.26: • New /approved-tools command for managing tool permissions • Word-level diff display for improved code readability • Fuzzy matching for slash commands  Version 0.2
+  [t   5 |   51w] I think we have a bug with the `entire resume` command. If you have a branch and then merge in main, the latest commit(s) might not contain any trailers, so `entire resume` says it couldn't find anything. Can we look at the commits that are only part
+  [t 106 |   48w] Can we distinguish between the case "there are newer commits that are also in the default branch" and "there are newer commits that are only in the local branch"? for the first we don't need force if the first commit after commits from other branches
+
+================================================================================
+SESSION 3b6cb501-a37a-462a-9683-9fa6ca43f894  user=hutusi
+  total clean prompts: 13  substantial: 4  pivots: 0
+  [t   2 |   30w] Some websites do not need to use i18n as they only show one language. Please add support to disable i18n and only support the default language. What do you think?
+  [t 115 |   32w] Look at the site config; there are many 'en' and 'zh' configurations in it. When I disable i18n and only use one language, these nested configurations seem odd. What do you think?
+  [t 163 |   55w] after I set site to zh, when I build, it shows note, is it OK? Note: Pagefind doesn't support stemming for the language zh.  Search will still work, but will not match across root words. Note: Pagefind doesn't support stemming for the language zh.  S
+  [t 168 |   38w] when I run dev in a new site (new content), it shows: Error: Page "/books/[slug]/[chapter]/page" is missing param "/books/[slug]/[chapter]" in "generateStaticParams()", which is required with "output: export" config.     at ignore-listed frames {   p
+
+================================================================================
+SESSION 572687ab-27ed-487b-94a3-d8b381e0fb52  user=nan
+  total clean prompts: 5  substantial: 4  pivots: 0
+  [t   6 |   90w] how feasible is it to cover all the major mfa flows in the e2e testing? This would probably necessitate usage of wallet login, rather than bypassing auth using the test flags, but since this is quite easily achievable, that shouldn't stop any testing
+  [t 106 |  577w] <objective> Capture an idea, task, or issue that surfaces during a GSD session as a structured todo for later work.  Enables "thought → capture → continue" flow without losing context or derailing current work. </objective>  <context> @.planning/STAT
+  [t 193 |  126w] Would you like to:  1. Continue with current work 2. Add another todo 3. View all todos (/gsd:check-todos) ``` </step>  </process>  <output> - `.planning/todos/pending/[date]-[slug].md` - Updated `.planning/STATE.md` (if exists) </output>  <anti_patt
+  [t 194 |   26w] that was committed to a branch that has already been merged. please pull that out, and commit to a docs branch, and create a docs pr
+
+================================================================================
+SESSION 979aebde-b309-471c-82aa-f59ad7a050e3  user=kurtn718
+  total clean prompts: 5  substantial: 3  pivots: 0
+  [t   6 |   33w] let's do SPM caching fix / also explain why we have swift lint and swift format in CI - swift format is failing (i'd expect we'd run format locally before checkin gin )
+  [t  74 |   60w] what version are wer using for AudioCaptureKit?  v1.0.0 correct.   and what about these warnings i saw - ⎿  warning: 'unused_import' should be listed in the 'analyzer_rules' configuration section for more clarity as it is on           ly run by 'swif
+  [t 151 |   28w] ⏺ That's a transient SourceKit diagnostic during active editing — not a real error. Let me verify with SwiftLint: - do we need a new version of sourcekit
