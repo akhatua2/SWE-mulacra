@@ -3,9 +3,9 @@
 __pycache__/
 *.pyc
 *.pyo
-data/swe-chat/
-data/*.txt
-data/*.png
+
+# All generated/downloaded data — never commit
+data/
 
 # LaTeX build artifacts
 paper/*.aux

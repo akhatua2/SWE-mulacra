@@ -8,17 +8,23 @@ authors = [
     { name = "Arpandeep Khatua", email = "akhatua@stanford.edu" },
 ]
 dependencies = [
+    "anthropic>=0.40.0",
     "datasets>=4.8.5",
     "jinja2>=3.1.4",
     "matplotlib>=3.10.9",
-    "openai>=2.37.0",
     "pandas>=2.0",
+    "pyarrow>=14.0",
     "python-dotenv>=1.2.2",
     "pyyaml>=6.0",
+    "mini-swe-agent>=2.4.0",
+    "scikit-image>=0.26.0",
 ]
 
 [project.scripts]
-swem-build-dataset = "swe_mulacra.dataset.cli:main"
+swem-build-dataset  = "swe_mulacra.dataset.cli:main"
+swem-run-eval       = "swe_mulacra.evals.code_behavior.cli:main"
+swem-build-persona  = "swe_mulacra.evals.code_behavior.cli:build_persona_cli"
+swem-analyze        = "swe_mulacra.evals.code_behavior.cli:analyze_cli"
 
 [build-system]
 requires = ["hatchling"]

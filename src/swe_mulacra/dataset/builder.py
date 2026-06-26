@@ -29,7 +29,7 @@ from typing import Any
 
 import pandas as pd
 
-from swe_mulacra.docker import (
+from swe_mulacra.dataset.docker import (
     BASE_DOCKERFILE,
     INSTALL_DEPS_SCRIPT,
     detect_languages,
